@@ -1,0 +1,25 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+
+    "DOCUMENTINTELLIGENCE_ENDPOINT": "https://<your-docintel>.cognitiveservices.azure.com/",
+    "DOCUMENTINTELLIGENCE_KEY": "<key>",
+
+    "AZURE_OPENAI_ENDPOINT": "https://<your-openai>.openai.azure.com/",
+    "AZURE_OPENAI_KEY": "<key>",
+    "AZURE_OPENAI_CHAT_DEPLOYMENT": "gpt-5-mini",
+    "AZURE_OPENAI_EMBEDDING_DEPLOYMENT": "text-embedding-3-small",
+
+    "AZURE_SEARCH_ENDPOINT": "https://<your-search>.search.windows.net",
+    "AZURE_SEARCH_KEY": "<admin key>",
+    "AZURE_SEARCH_INDEX": "expenses",
+
+    "AZURE_SPEECH_REGION": "<region, e.g. eastus>",
+    "AZURE_SPEECH_KEY": "<key>",
+
+    "RECEIPTS_STORAGE_CONNECTION": "",
+    "APP_ACCESS_CODE": ""
+  }
+}

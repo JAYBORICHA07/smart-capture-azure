@@ -1,0 +1,16 @@
+.git*
+.venv/
+.vscode/
+.azure/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+tests/
+infra/
+samples/
+scripts/
+docs/
+assets/
+local.settings*.json
+requirements-dev.txt
+azure.yaml
