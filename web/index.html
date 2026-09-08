@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Capture</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --text: #16191d; --muted: #5d6673; --border: #e1e4e8;
+    --accent: #0f6cbd; --accent-text: #ffffff; --warn-bg: #fff4ce; --warn-text: #6b4e00;
+    --ok-bg: #dff6dd; --ok-text: #0e5c0b; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111317; --surface: #1b1e24; --text: #e9ecf0; --muted: #9aa3ae; --border: #2c313a;
+      --accent: #479ef5; --accent-text: #0b0d10; --warn-bg: #3d3210; --warn-text: #f4d27a;
+      --ok-bg: #143519; --ok-text: #9fe3a0; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 20px 16px 8px; max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { max-width: 1100px; margin: 0 auto; padding: 8px 16px 40px; display: grid; gap: 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  @media (max-width: 820px) { main { grid-template-columns: minmax(0, 1fr); } }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  .drop { border: 2px dashed var(--border); border-radius: var(--radius); padding: 28px 12px; text-align: center;
+    color: var(--muted); cursor: pointer; transition: border-color .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); }
+  button { font: inherit; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  .row { display: flex; gap: 8px; }
+  input[type=text], input[type=password] { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  .muted { color: var(--muted); }
+  .status { min-height: 22px; margin-top: 10px; color: var(--muted); }
+  .card dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0; }
+  .card dt { color: var(--muted); }
+  .card dd { margin: 0; overflow-wrap: anywhere; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--bg);
+    border: 1px solid var(--border); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok-text); border-color: transparent; }
+  ul.issues { margin: 6px 0 0; padding-left: 18px; color: var(--warn-text); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .answer { white-space: pre-wrap; margin-top: 12px; }
+  .sources { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .mic.listening { background: #c50f1f; color: #fff; border-color: #c50f1f; }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .suggestions button { font-size: 13px; padding: 4px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Smart Capture</h1>
+  <p>Snap a receipt, let Azure AI read, check and file it, then ask about your spending by text or voice.</p>
+</header>
+<main>
+  <section>
+    <h2>1 · Capture a receipt</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/*,application/pdf" capture="environment" hidden>
+      <strong>Drop a photo or PDF here</strong><br>or tap to choose / take a picture
+    </label>
+    <div class="status" id="captureStatus"></div>
+    <div class="card" id="result"></div>
+  </section>
+
+  <section>
+    <h2>2 · Ask about your expenses</h2>
+    <form class="row" id="askForm">
+      <input type="text" id="question" placeholder="How much did I spend on food last month?" autocomplete="off">
+      <button type="button" class="mic" id="mic" title="Ask by voice" aria-label="Ask by voice">🎤</button>
+      <button class="primary" type="submit">Ask</button>
+    </form>
+    <label class="muted" style="display:block;margin-top:8px"><input type="checkbox" id="speak" checked> Read answers aloud</label>
+    <div class="suggestions" id="suggestions"></div>
+    <div class="answer" id="answer"></div>
+    <div class="sources" id="sources"></div>
+  </section>
+
+  <section class="wide">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0">Expense history</h2>
+      <button id="refresh">Refresh</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th class="num">Total</th><th>Status</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="wide" id="accessBox" hidden>
+    <h2>Access code</h2>
+    <form class="row" id="accessForm">
+      <input type="password" id="accessCode" placeholder="Enter the demo access code">
+      <button class="primary" type="submit">Save</button>
+    </form>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@1.53.0/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js"></script>
+<script>
+const API = "/api";
+const $ = (id) => document.getElementById(id);
+const store = {
+  get: (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+
+async function call(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  const code = store.get("accessCode");
+  if (code) headers["x-access-code"] = code;
+  const res = await fetch(API + path, { ...options, headers });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) $("accessBox").hidden = false;
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  return body;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (v, cur) => v == null ? "—" : `${cur ? cur + " " : ""}${Number(v).toFixed(2)}`;
+
+// ---- capture --------------------------------------------------------------------
+async function upload(file) {
+  if (!file) return;
+  const form = new FormData();
+  form.append("file", file);
+  $("captureStatus").textContent = `Reading ${file.name} with Document Intelligence, reviewing with Azure OpenAI…`;
+  $("result").innerHTML = "";
+  try {
+    const e = await call("/receipts", { method: "POST", body: form });
+    $("captureStatus").textContent = "Saved and indexed in Azure AI Search.";
+    renderExpense(e);
+    loadExpenses();
+  } catch (err) {
+    $("captureStatus").textContent = "⚠ " + err.message;
+  }
+}
+
+function renderExpense(e) {
+  const items = (e.items || []).slice(0, 8).map((i) => `${esc(i.description)} (${money(i.amount)})`).join(", ");
+  $("result").innerHTML = `
+    <dl>
+      <dt>Merchant</dt><dd>${esc(e.merchant || "—")}</dd>
+      <dt>Date</dt><dd>${esc(e.transaction_date || "—")}</dd>
+      <dt>Total</dt><dd><strong>${money(e.total, e.currency)}</strong>${e.tax != null ? ` <span class="muted">(tax ${money(e.tax)})</span>` : ""}</dd>
+      <dt>Category</dt><dd>${esc(e.category)}${e.subcategory ? " · " + esc(e.subcategory) : ""}</dd>
+      <dt>Items</dt><dd>${items || "—"}</dd>
+      <dt>Summary</dt><dd>${esc(e.summary || "—")}</dd>
+      <dt>Status</dt><dd>${e.needs_review ? '<span class="badge warn">Needs review</span>' : '<span class="badge ok">Looks good</span>'}
+        <span class="muted">OCR confidence ${Math.round((e.confidence || 0) * 100)}%</span></dd>
+    </dl>
+    ${(e.issues || []).length ? `<ul class="issues">${e.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}`;
+}
+
+const drop = $("drop");
+$("file").addEventListener("change", (ev) => upload(ev.target.files[0]));
+["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (ev) => upload(ev.dataTransfer.files[0]));
+
+// ---- history --------------------------------------------------------------------
+async function loadExpenses() {
+  try {
+    const { expenses } = await call("/expenses?top=100");
+    $("rows").innerHTML = expenses.length ? expenses.map((e) => `
+      <tr><td>${esc(e.transaction_date || "—")}</td><td>${esc(e.merchant || "—")}</td>
+      <td>${esc(e.category)}</td><td class="num">${money(e.total, e.currency)}</td>
+      <td>${e.needs_review ? '<span class="badge warn">Review</span>' : '<span class="badge ok">OK</span>'}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">No receipts yet. Capture one above.</td></tr>`;
+  } catch (err) {
+    $("rows").innerHTML = `<tr><td colspan="5" class="muted">${esc(err.message)}</td></tr>`;
+  }
+}
+$("refresh").addEventListener("click", loadExpenses);
+
+// ---- ask ------------------------------------------------------------------------
+const SUGGESTIONS = ["How much did I spend last month?", "What did I spend on groceries this year?",
+  "Which receipts need review?", "When did I last buy coffee?"];
+$("suggestions").innerHTML = SUGGESTIONS.map((s) => `<button type="button">${esc(s)}</button>`).join("");
+$("suggestions").addEventListener("click", (ev) => {
+  if (ev.target.tagName === "BUTTON") { $("question").value = ev.target.textContent; ask(); }
+});
+
+async function ask() {
+  const question = $("question").value.trim();
+  if (!question) return;
+  $("answer").textContent = "Thinking…";
+  $("sources").innerHTML = "";
+  try {
+    const r = await call("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+    $("answer").textContent = r.answer;
+    $("sources").innerHTML = (r.sources || []).slice(0, 8)
+      .map((s) => `[${s.ref}] ${esc(s.merchant || "?")} · ${esc(s.date || "?")} · ${money(s.total, s.currency)}`).join("<br>");
+    if ($("speak").checked) speak(r.answer);
+  } catch (err) {
+    $("answer").textContent = "⚠ " + err.message;
+  }
+}
+$("askForm").addEventListener("submit", (ev) => { ev.preventDefault(); ask(); });
+
+// ---- voice (Azure AI Speech, browser SDK with a short-lived token) ----------------
+let tokenCache = null;
+async function speechConfig() {
+  if (!window.SpeechSDK) throw new Error("Speech SDK failed to load.");
+  if (!tokenCache || Date.now() - tokenCache.at > 8 * 60 * 1000) {
+    const t = await call("/speech/token");
+    tokenCache = { ...t, at: Date.now() };
+  }
+  const cfg = SpeechSDK.SpeechConfig.fromAuthorizationToken(tokenCache.token, tokenCache.region);
+  cfg.speechRecognitionLanguage = "en-US";
+  cfg.speechSynthesisVoiceName = "en-US-AvaMultilingualNeural";
+  return cfg;
+}
+
+$("mic").addEventListener("click", async () => {
+  const mic = $("mic");
+  try {
+    const recognizer = new SpeechSDK.SpeechRecognizer(await speechConfig(), SpeechSDK.AudioConfig.fromDefaultMicrophoneInput());
+    mic.classList.add("listening");
+    $("answer").textContent = "Listening…";
+    recognizer.recognizeOnceAsync((result) => {
+      mic.classList.remove("listening");
+      recognizer.close();
+      if (result.reason === SpeechSDK.ResultReason.RecognizedSpeech && result.text) {
+        $("question").value = result.text;
+        ask();
+      } else {
+        $("answer").textContent = "Didn't catch that. Try again.";
+      }
+    }, (err) => { mic.classList.remove("listening"); recognizer.close(); $("answer").textContent = "⚠ " + err; });
+  } catch (err) {
+    mic.classList.remove("listening");
+    $("answer").textContent = "⚠ " + err.message;
+  }
+});
+
+async function speak(text) {
+  try {
+    const synth = new SpeechSDK.SpeechSynthesizer(await speechConfig(), SpeechSDK.AudioConfig.fromDefaultSpeakerOutput());
+    synth.speakTextAsync(text.replace(/\[\d+\]/g, ""), () => synth.close(), () => synth.close());
+  } catch (err) {
+    console.warn("Speech output unavailable:", err);
+  }
+}
+
+// ---- access code ----------------------------------------------------------------
+$("accessForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  store.set("accessCode", $("accessCode").value.trim());
+  $("accessBox").hidden = true;
+  tokenCache = null;
+  loadExpenses();
+});
+
+loadExpenses();
+</script>
+</body>
+</html>
